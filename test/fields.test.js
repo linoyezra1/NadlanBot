@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mergeExtract, naiveExtract, nextField, parseAmenities, parsePrice, blankFields } from '../src/domain/fields.js';
+import { mergeExtract, naiveExtract, nextField, parseAmenities, parseFloor, parsePrice, questionFor, blankFields } from '../src/domain/fields.js';
 
 const GOLDEN = `למכירה
 כתובת: רחוב הרצל 10
@@ -27,6 +27,15 @@ test('parses prices and amenities', () => {
   });
   assert.equal(parseAmenities('יש חניון לבניין').parkingKind, 'building');
   assert.equal(parseAmenities('אין חניה').parking, false);
+});
+
+test('the floor question asks which floor out of how many', () => {
+  assert.match(questionFor('floor'), /קומה מתוך איזה קומה/);
+  assert.equal(parseFloor('3 מתוך 8'), '3 מתוך 8');
+  assert.equal(parseFloor('3/8'), '3 מתוך 8');
+  assert.equal(parseFloor('קרקע מתוך 4'), 'קרקע מתוך 4');
+  assert.equal(parseFloor('2'), '2');
+  assert.equal(naiveExtract('קומה 3 מתוך 8, 82 מ"ר').floor, '3 מתוך 8');
 });
 
 test('a single broker message fills the property card', () => {

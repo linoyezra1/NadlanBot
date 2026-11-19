@@ -664,7 +664,7 @@ export function propertyFormPage(token, broker, { errors = [], values = {} } = {
         ${textField('city', 'עיר *', values.city, 'required')}
         ${textField('neighborhood', 'שכונה', values.neighborhood)}
         ${textField('rooms', 'חדרים *', values.rooms, 'required inputmode="decimal"')}
-        ${textField('floor', 'קומה', values.floor)}
+        ${textField('floor', 'קומה מתוך איזה קומה', values.floor)}
         ${textField('sizeSqm', 'מ"ר', values.sizeSqm, 'inputmode="decimal"')}
         ${textField('price', 'מחיר *', values.price, 'required inputmode="numeric"')}
         ${textField('vacancyDate', 'תאריך פינוי', values.vacancyDate)}

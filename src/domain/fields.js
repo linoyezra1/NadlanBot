@@ -143,10 +143,12 @@ export function parseSize(text) {
 export function parseFloor(text) {
   const value = String(text ?? '').trim();
   if (!value) return null;
+  const outOf = value.match(/(קרקע|-?\d+)\s*(?:מתוך|\/)\s*(-?\d+)/);
+  if (outOf) return `${outOf[1]} מתוך ${outOf[2]}`;
   if (/קרקע/.test(value)) return 'קרקע';
   const match = value.match(/-?\d+/);
   if (match) return match[0];
-  return value.slice(0, 20);
+  return value.slice(0, 40);
 }
 
 function cleanLine(value) {
@@ -245,7 +247,7 @@ export function questionFor(key, fields) {
     city: 'באיזו עיר הנכס?',
     neighborhood: 'באיזו שכונה? אם אין, כתוב דלג.',
     rooms: 'כמה חדרים? אפשר גם 3.5.',
-    floor: 'באיזו קומה? אם זו קומת קרקע, כתוב קרקע. אפשר לדלג.',
+    floor: 'קומה מתוך איזה קומה? למשל: 3 מתוך 8. אם זו קרקע, כתוב קרקע מתוך מספר הקומות. אפשר לדלג.',
     sizeSqm: 'כמה מ"ר בנוי? אפשר לדלג.',
     price: fields?.listingType === 'rent'
       ? 'מה דמי השכירות לחודש? לדוגמה: 6,500.'
@@ -315,7 +317,10 @@ export function naiveExtract(text) {
   const labeledRooms = labeled(source, /(?:^|\n)\s*חדרים\s*[:\-]\s*([^\n]+)/);
   if (labeledRooms) partial.rooms = labeledRooms;
 
-  const floor = labeled(source, /(?:^|\n)\s*קומה\s*[:\-]\s*([^\n,]+)/) || source.match(/קומה\s+([^\s,]+)/)?.[1];
+  const outOf = source.match(/קומה\s+(קרקע|-?\d+)\s*מתוך\s*(-?\d+)/);
+  const floor = labeled(source, /(?:^|\n)\s*קומה\s*[:\-]\s*([^\n,]+)/)
+    || (outOf ? `${outOf[1]} מתוך ${outOf[2]}` : null)
+    || source.match(/קומה\s+([^\s,]+)/)?.[1];
   if (floor) partial.floor = floor;
 
   const size = source.match(/(\d+(?:[.,]\d+)?)\s*מ["״']?\s*ר/);
@@ -353,7 +358,7 @@ export function naiveExtract(text) {
 
 export const DETAILS_INTRO = [
   'אפשר לשלוח עכשיו הודעה אחת עם כל הפרטים:',
-  'כתובת, עיר, שכונה, חדרים, קומה, מ"ר, מחיר, חניה / מעלית / מרפסת / ממ"ד, תאריך פינוי ויתרונות.',
+  'כתובת, עיר, שכונה, חדרים, קומה מתוך כמה קומות, מ"ר, מחיר, חניה / מעלית / מרפסת / ממ"ד, תאריך פינוי ויתרונות.',
   'אפשר לצרף גם שם, טלפון והערות של בעל הנכס. הפרטים האלה נשמרים חסוי ולא יוצאים החוצה.',
   'אם נוח יותר לענות שלב-שלב, כתוב: שלב אחר שלב.',
 ].join('\n');
