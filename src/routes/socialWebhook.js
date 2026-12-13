@@ -2,14 +2,11 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { config } from '../config.js';
 import { brandIconUrl, connectedPage } from '../domain/connectedPage.js';
-import { clientProperty } from '../domain/disclosure.js';
-import { commentWaLink, genericCommentReply, genericPrivateComment, privateCommentMessage, publicCommentReply } from '../domain/waLink.js';
-import { generateInquiryReply, propertyFacts } from '../services/openai.js';
 import { prisma } from '../db.js';
 import { text } from '../domain/replies.js';
 import { logger } from '../logger.js';
 import { rememberComment } from '../services/socialFeed.js';
-import { commentReplyPlan, findPropertyForPost, readConnectSession, replyToComment, sendPrivateReply } from '../services/socialPublisher.js';
+import { commentReplyPlan, findPropertyForPost, readConnectSession } from '../services/socialPublisher.js';
 import { deliver } from '../services/whatsapp.js';
 
 const router = express.Router();
@@ -109,7 +106,7 @@ function receive(req, res) {
       if (body.event === 'profile.connected' || body.event === 'account.connected' || body.event === 'account.disconnected') {
         return applyConnection(body);
       }
-      if (body.event === 'comment.received') return answerComment(body);
+      if (body.event === 'comment.received') return recordIncomingComment(body);
       return null;
     })
     .catch((error) => logger.error('social webhook failed', error));
@@ -118,69 +115,18 @@ function receive(req, res) {
 
 const NETWORK_LABELS = { facebook: 'פייסבוק', instagram: 'אינסטגרם', tiktok: 'טיקטוק' };
 
-async function answerComment(body) {
+async function recordIncomingComment(body) {
   const plan = commentReplyPlan(body);
   const comment = body?.comment || {};
   const post = body?.post || comment.post || {};
   const lookupIds = plan?.lookupIds || [post.platformPostId, comment.platformPostId, comment.postId, post.id].filter(Boolean);
   const property = lookupIds.length ? await findPropertyForPost(lookupIds) : null;
-  if (!plan) {
-    logger.warn('comment was not answered', comment.id || '', comment.platform || '');
-  } else if (!property) {
-    logger.warn('comment did not match a property', plan.lookupIds.join(' ') || plan.commentId);
-  }
-  let publicMessage = '';
-  let publicSent = false;
-  if (plan) {
-  const postView = property ? clientProperty(property, 'post') : null;
-  const privateView = property ? clientProperty(property, 'private') : null;
-  const waLink = privateView ? commentWaLink(privateView) : '';
-  const publicLink = postView ? commentWaLink(postView) : waLink;
-  const sameFacts = JSON.stringify(propertyFacts(postView)) === JSON.stringify(propertyFacts(privateView));
-  const publicAi = await generateInquiryReply({
-    authorName: plan.authorName,
-    question: plan.text,
-    property: postView,
-    waLink: publicLink,
-  });
-  const privateAi = sameFacts ? publicAi : await generateInquiryReply({
-    authorName: plan.authorName,
-    question: plan.text,
-    property: privateView,
-    waLink,
-  });
-  publicMessage = publicAi || (postView
-    ? publicCommentReply(postView, plan.authorName)
-    : genericCommentReply(plan.authorName));
-  const privateMessage = privateAi || (privateView
-    ? privateCommentMessage(privateView, plan.authorName)
-    : genericPrivateComment(plan.authorName));
-  const tasks = [];
-  if (plan.publicPostId) {
-    tasks.push(replyToComment({
-      postId: plan.publicPostId,
-      commentId: plan.commentId,
-      accountId: plan.accountId,
-      message: publicMessage,
-    }).then(() => {
-      publicSent = true;
-    }).catch((error) => logger.error('public comment reply failed', error.message)));
-  }
-  if (plan.privatePostId) {
-    tasks.push(sendPrivateReply({
-      postId: plan.privatePostId,
-      commentId: plan.commentId,
-      accountId: plan.accountId,
-      message: privateMessage,
-    }).catch((error) => logger.error('private comment reply failed', error.message)));
-  }
-  await Promise.all(tasks);
-  }
+
   await rememberComment(body, {
     brokerId: property?.brokerId,
     propertyId: property?.id,
     content: property?.marketingText,
-    botReplyText: publicSent ? publicMessage : null,
+    botReplyText: null,
   }).catch((error) => logger.error('social feed save failed', error.message));
 }
 
